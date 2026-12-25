@@ -11,5 +11,7 @@ reuse it across computers, and rebuild my setups when needed.
   uploading and downloading Proton Drive files. It tracks transferred content,
   offers browser sign-in when needed, and includes an installer with CPU
   compatibility checks for use on other Linux PCs.
+- [Docker Compose](docker-compose/README.md): Compose files for self-hosted
+  services, ready to paste into Coolify or run with plain Docker.
 
 Each tool or topic lives in its own folder with its own documentation.

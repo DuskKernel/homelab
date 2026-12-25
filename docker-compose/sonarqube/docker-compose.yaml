@@ -1,0 +1,62 @@
+# SonarQube Community Build, using an external PostgreSQL database.
+# Setup, upgrade and backup notes: see README.md in this folder.
+
+services:
+  sonarqube:
+    # Pinned on purpose: an upgrade migrates the database and cannot be undone
+    # without a backup. Tags: https://hub.docker.com/_/sonarqube
+    image: sonarqube:26.12.0.136340-community
+    restart: unless-stopped
+    environment:
+      # Coolify: generates a domain and routes it to port 9000. Ignored elsewhere.
+      - SERVICE_URL_SONARQUBE_9000
+      # Required: without these SonarQube silently falls back to an embedded
+      # H2 database that is only meant for testing.
+      - SONAR_JDBC_URL=${SONAR_JDBC_URL:?}
+      - SONAR_JDBC_USERNAME=${SONAR_JDBC_USERNAME:?}
+      - SONAR_JDBC_PASSWORD=${SONAR_JDBC_PASSWORD:?}
+      # Keeps users logged in across restarts. Coolify generates the value,
+      # elsewhere you set it yourself (see .env.example). SonarQube does not
+      # start if it is empty.
+      - SONAR_AUTH_JWTBASE64HS256SECRET=${SERVICE_REALBASE64_SONARQUBE:?}
+    # Only needed without a reverse proxy, so leave it commented out in Coolify.
+    # ports:
+    #   - "9000:9000"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+      - sonarqube_temp:/opt/sonarqube/temp
+    # The volumes above and /tmp are the only writable paths.
+    read_only: true
+    tmpfs:
+      - /tmp:size=256M,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Required by the embedded Elasticsearch.
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+    # The three JVMs may use 3 GB of heap in total, plus overhead.
+    mem_limit: ${SONARQUBE_MEMORY_LIMIT:-5g}
+    # Gives a running analysis time to finish before the container is killed.
+    stop_grace_period: 5m
+    healthcheck:
+      # The DB_MIGRATION states count as healthy, otherwise the proxy would block
+      # /setup, which is where you start the migration after an upgrade.
+      test:
+        - CMD-SHELL
+        - curl -fsS http://127.0.0.1:9000/api/system/status | grep -qE '"status":"(UP|DB_MIGRATION_NEEDED|DB_MIGRATION_RUNNING)"'
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 3m
+
+volumes:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  sonarqube_temp:

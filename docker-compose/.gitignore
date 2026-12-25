@@ -1,0 +1,2 @@
+# Real values and secrets. Only the .env.example files belong in Git.
+.env
