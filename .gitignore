@@ -1,0 +1,8 @@
+# Real values and secrets. Only the .env.example files belong in Git.
+.env
+.env.*
+!.env.example
+
+# Traefik: Cloudflare token and ACME account/certificate storage
+cf_api_token.txt
+*acme.json

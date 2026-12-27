@@ -1,0 +1,286 @@
+http:
+  #region routers
+  routers:
+    forgejo:
+      entryPoints:
+        - "https"
+      rule: "Host(`forgejo.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: forgejo
+    coolify:
+      entryPoints:
+        - "https"
+      rule: "Host(`coolify.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: coolify
+    portainer:
+      entryPoints:
+        - "https"
+      rule: "Host(`portainer.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: portainer
+    registry:
+      entryPoints:
+        - "https"
+      rule: "Host(`registry.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: registry
+    registryui:
+      entryPoints:
+        - "https"
+      rule: "Host(`registryui.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: registryui
+    proxmox:
+      entryPoints:
+        - "https"
+      rule: "Host(`proxmox.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: proxmox
+    # git:
+    #   entryPoints:
+    #     - "https"
+    #   rule: "Host(`git.local.kosuiroom.com`)"
+    #   middlewares:
+    #     - default-headers
+    #     - https-redirectscheme
+    #   tls: {}
+    #   service: git
+    sq:
+      entryPoints:
+        - "https"
+      rule: "Host(`sq.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: sq
+    unraid:
+      entryPoints:
+        - "https"
+      rule: "Host(`tower.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: unraid
+    vaultwarden:
+      entryPoints:
+        - "https"
+      rule: "Host(`vaultwarden.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: vaultwarden
+    sonarr:
+      entryPoints:
+        - "https"
+      rule: "Host(`sonarr.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: sonarr
+    radarr:
+      entryPoints:
+        - "https"
+      rule: "Host(`radarr.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: radarr
+    qbittorrent:
+      entryPoints:
+        - "https"
+      rule: "Host(`qbittorrent.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: qbittorrent
+    lidarr:
+      entryPoints:
+        - "https"
+      rule: "Host(`lidarr.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: lidarr
+    prowlarr:
+      entryPoints:
+        - "https"
+      rule: "Host(`prowlarr.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: prowlarr
+    vikunja:
+      entryPoints:
+        - "https"
+      rule: "Host(`vikunja.local.kosuiroom.com`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: vikunja
+    nextcloud:
+      entryPoints:
+        - "https"
+      rule: "Host(`nextcloud.local.kosuiroom.com`)"
+      middlewares:
+        - nextcloud-chain
+      tls:
+        certResolver: cloudflare
+      service: nextcloud
+  #endregion
+  #region services
+  services:
+    forgejo:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:3000"
+        passHostHeader: true
+    coolify:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.198:8000"
+        passHostHeader: true
+    portainer:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.150:9000"
+        passHostHeader: true
+    registry:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:5000"
+        passHostHeader: true
+    registryui:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:8180"
+        passHostHeader: true
+    proxmox:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.127:8006"
+        passHostHeader: true
+    # git:
+    #   loadBalancer:
+    #     servers:
+    #       - url: "http://192.168.50.233:22"
+    #     passHostHeader: true
+    sq:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:9100"
+        passHostHeader: true
+    unraid:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210"
+        passHostHeader: true
+    vaultwarden:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:4743"
+        passHostHeader: true
+    sonarr:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:8989"
+        passHostHeader: true
+    radarr:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:7878"
+        passHostHeader: true
+    qbittorrent:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:8080"
+        passHostHeader: true
+    lidarr:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:8686"
+        passHostHeader: true
+    prowlarr:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:9696"
+        passHostHeader: true
+    vikunja:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:3456"
+        passHostHeader: true
+    nextcloud:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.50.210:11000"
+        passHostHeader: true
+  #endregion
+  middlewares:
+    https-redirectscheme:
+      redirectScheme:
+        scheme: https
+        permanent: true
+    default-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsIncludeSubdomains: true
+        stsPreload: true
+        stsSeconds: 15552000
+        customFrameOptionsValue: SAMEORIGIN
+        customRequestHeaders:
+          X-Forwarded-Proto: https
+
+    default-whitelist:
+      ipAllowList:
+        sourceRange:
+          - "192.168.50.0/24"
+
+    secured:
+      chain:
+        middlewares:
+          - default-whitelist
+          - default-headers
+
+    nextcloud-secure-headers:
+      headers:
+        hostsProxyHeaders:
+          - X-Forwarded-Host
+        referrerPolicy: same-origin
+
+    nextcloud-chain:
+      chain:
+        middlewares:
+          - https-redirectscheme
+          - default-headers
+          - nextcloud-secure-headers

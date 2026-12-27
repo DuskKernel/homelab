@@ -1,0 +1,179 @@
+# ─────────────────────────────────────────────────────────────────────────
+#  Forgejo Actions runner — Portainer CE stack
+#
+#  RUN THIS ON THE HOST FIRST. Docker creates missing bind-mount dirs as
+#  root, which leaves the runner unable to write its own config or cache:
+#
+#    sudo mkdir -p /storage/forgejo-runner/data/.cache /storage/forgejo-runner/dind
+#    sudo chown -R 1000:1000 /storage/forgejo-runner/data
+#    sudo chmod 775 /storage/forgejo-runner/data/.cache
+#
+#  Then: Portainer -> Stacks -> Add stack -> Web editor, paste this in, and
+#  fill in the variables under "Environment variables".
+#
+#  REQUIRED
+#    FORGEJO_URL      https://forgejo.example.com/   (keep the trailing slash)
+#    RUNNER_UUID      Forgejo -> Settings -> Actions -> Runners ->
+#    RUNNER_TOKEN     "Create new runner". Shown once.
+#
+#  OPTIONAL — defaults in brackets, only set these to override
+#    STORAGE_PATH     [/storage/forgejo-runner]
+#    RUNNER_UID       [1000]  must match the owner of STORAGE_PATH/data
+#    RUNNER_GID       [1000]
+#    RUNNER_CAPACITY  [1]     concurrent jobs; 2 only if they're light
+#    RUNNER_TIMEOUT   [3h]
+#    IMG_UBUNTU       [ghcr.io/catthehacker/ubuntu:act-24.04]
+#    IMG_NODE         [node:22-bookworm]
+#    IMG_PYTHON       [python:3.12-bookworm]
+#    IMG_DOTNET       [mcr.microsoft.com/dotnet/sdk:8.0]
+#    JOB_DNS          []      set to "--dns 192.168.1.1" if jobs can't
+#                             resolve your Forgejo hostname
+#    FORCE_PULL       [true]  refresh job images; they are otherwise pulled
+#                             once and never updated again
+#    CI_SUBNET        [10.77.0.0/24]
+#    RUNNER_IP        [10.77.0.10]
+#    RUNNER_IMAGE     [data.forgejo.org/forgejo/runner:13]
+#    DIND_IMAGE       [docker:dind]
+#    PRUNE_EVERY      [604800] seconds between dind image cleanups
+#
+#  The runner config is generated from these variables each time the
+#  container starts, and written to STORAGE_PATH/data/runner-config.yml so
+#  you can read it back. Editing that file by hand will not stick — change
+#  the stack variables and redeploy instead.
+# ─────────────────────────────────────────────────────────────────────────
+
+services:
+  dind:
+    image: ${DIND_IMAGE:-docker:dind}
+    privileged: true            # required for docker-in-docker
+    restart: unless-stopped
+    environment:
+      # The entrypoint generates a CA + certs and listens on 2376 with TLS.
+      # Do NOT add a `command:` override — it wires the flags up itself.
+      DOCKER_TLS_CERTDIR: /certs
+    volumes:
+      - dind-certs:/certs/client
+      - ${STORAGE_PATH:-/storage/forgejo-runner}/dind:/var/lib/docker
+    networks:
+      ci:
+        aliases:
+          # dind's self-signed server cert has a fixed SAN list: its own
+          # container hostname, "docker", and "localhost". It never includes
+          # the Compose service name, so clients must connect to it as
+          # "docker" or TLS verification fails. Don't remove this.
+          - docker
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  runner:
+    image: ${RUNNER_IMAGE:-data.forgejo.org/forgejo/runner:13}
+    restart: unless-stopped
+    depends_on:
+      dind:
+        condition: service_healthy
+    user: "${RUNNER_UID:-1000}:${RUNNER_GID:-1000}"
+    environment:
+      DOCKER_HOST: tcp://docker:2376      # see the alias note above
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /certs/client
+    volumes:
+      - dind-certs:/certs/client:ro
+      - ${STORAGE_PATH:-/storage/forgejo-runner}/data:/data
+    working_dir: /data
+    networks:
+      ci:
+        # Stable address for the cache server, reachable from job containers
+        # inside dind. Must match cache.host below.
+        ipv4_address: ${RUNNER_IP:-10.77.0.10}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cat > /data/runner-config.yml <<'RUNNERCFG'
+        log:
+          level: info
+
+        runner:
+          file: .runner
+          capacity: ${RUNNER_CAPACITY:-1}
+          timeout: ${RUNNER_TIMEOUT:-3h}
+          fetch_timeout: 5s
+          fetch_interval: 2s
+          insecure: false
+          labels:
+            - ubuntu-latest:docker://${IMG_UBUNTU:-ghcr.io/catthehacker/ubuntu:act-24.04}
+            - node:docker://${IMG_NODE:-node:22-bookworm}
+            - python:docker://${IMG_PYTHON:-python:3.12-bookworm}
+            - dotnet:docker://${IMG_DOTNET:-mcr.microsoft.com/dotnet/sdk:10.0}
+
+        cache:
+          enabled: true
+          dir: /data/.cache
+          host: "${RUNNER_IP:-10.77.0.10}"
+          port: 0
+
+        container:
+          force_pull: ${FORCE_PULL:-true}
+          docker_host: "-"
+          options: "${JOB_DNS:-}"
+
+        host:
+          workdir_parent:
+
+        server:
+          connections:
+            forgejo:
+              url: ${FORGEJO_URL:?set FORGEJO_URL in the stack variables}
+              uuid: ${RUNNER_UUID:?set RUNNER_UUID in the stack variables}
+              token: ${RUNNER_TOKEN:?set RUNNER_TOKEN in the stack variables}
+        RUNNERCFG
+        exec forgejo-runner daemon --config /data/runner-config.yml
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # dind's storage only ever grows. Weekly cleanup, so there's no cron entry
+  # to remember.
+  prune:
+    image: docker:cli
+    restart: unless-stopped
+    depends_on:
+      dind:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: tcp://docker:2376      # see the alias note above
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /certs/client
+    volumes:
+      - dind-certs:/certs/client:ro
+    networks:
+      - ci
+    entrypoint: /bin/sh
+    command: -c 'while true; do sleep ${PRUNE_EVERY:-604800}; docker system prune -af --filter "until=168h"; done'
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
+
+networks:
+  ci:
+    ipam:
+      config:
+        # Deliberately outside Docker's default 172.17–172.31 pool so it
+        # can't collide with the per-job networks dind creates internally.
+        - subnet: ${CI_SUBNET:-10.77.0.0/24}
+
+volumes:
+  dind-certs:

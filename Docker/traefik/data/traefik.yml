@@ -1,0 +1,37 @@
+api:
+  dashboard: true
+  debug: true
+entryPoints:
+  http:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: https
+          scheme: https
+  https:
+    address: ":443"
+serversTransport:
+  insecureSkipVerify: false
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    network: homelab
+    exposedByDefault: false
+  file:
+    filename: /config/config.yml
+    watch: true
+certificatesResolvers:
+  cloudflare:
+    acme:
+      email: pontus.goth@pm.me
+      storage: acme.json
+      caServer: https://acme-v02.api.letsencrypt.org/directory # prod (default)
+      #caServer: https://acme-staging-v02.api.letsencrypt.org/directory # staging
+      dnsChallenge:
+        provider: cloudflare
+        #disablePropagationCheck: true # uncomment this if DNS propagation checks are unreliable.
+        #delayBeforeCheck: 60s # uncomment with disablePropagationCheck if needed.
+        resolvers:
+          - "1.1.1.1:53"
+          - "8.8.8.8:53"

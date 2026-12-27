@@ -1,0 +1,21 @@
+services:
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/localtime:/etc/localtime:ro
+    command:
+      - --schedule
+      - "0 0 3 * * *"
+      - --cleanup # remove old images after update
+      - --label-enable # only update containers with label "com.centurylinklabs.watchtower.enable=true"
+      - --include-restarting # include containers that are restarting
+      - --revive-stopped # restart containers that are stopped but have updated images
+      # - --monitor-only      # uncomment to only report updates without applying them
+    environment:
+      - TZ=Europe/Stockholm
+      - DOCKER_API_VERSION=1.44
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
