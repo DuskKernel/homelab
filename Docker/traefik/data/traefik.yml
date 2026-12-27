@@ -1,6 +1,6 @@
 api:
   dashboard: true
-  debug: true
+  debug: false
 entryPoints:
   http:
     address: ":80"
@@ -11,12 +11,28 @@ entryPoints:
           scheme: https
   https:
     address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: 600s # default is 60s, too short for large uploads and image pushes
+    http:
+      # Applies to every router, also ones added later: LAN only, plus security
+      # headers. See "secured" in config.yml.
+      middlewares:
+        - secured@file
+      # One wildcard certificate for everything. Do not set tls on the routers,
+      # that would replace these settings.
+      tls:
+        certResolver: cloudflare
+        domains:
+          - main: local.kosuiroom.com
+            sans:
+              - "*.local.kosuiroom.com"
 serversTransport:
   insecureSkipVerify: false
 providers:
   docker:
-    endpoint: "unix:///var/run/docker.sock"
-    network: homelab
+    endpoint: "tcp://socket-proxy:2375"
+    network: proxy
     exposedByDefault: false
   file:
     filename: /config/config.yml
@@ -25,7 +41,7 @@ certificatesResolvers:
   cloudflare:
     acme:
       email: pontus.goth@pm.me
-      storage: acme.json
+      storage: /acme.json
       caServer: https://acme-v02.api.letsencrypt.org/directory # prod (default)
       #caServer: https://acme-staging-v02.api.letsencrypt.org/directory # staging
       dnsChallenge:
@@ -35,3 +51,16 @@ certificatesResolvers:
         resolvers:
           - "1.1.1.1:53"
           - "8.8.8.8:53"
+# Read by CrowdSec. Traefik does not rotate this file; use logrotate on the
+# host and send the container USR1 afterwards.
+accessLog:
+  filePath: /var/log/traefik/access.log
+  format: json
+
+# CrowdSec bouncer. To block the addresses CrowdSec finds, uncomment this and the
+# matching parts in config.yml. See Docker/README.md.
+# experimental:
+#   plugins:
+#     crowdsec-bouncer:
+#       moduleName: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
+#       version: v1.8.5

@@ -1,28 +1,29 @@
+# Reads Traefik's access log and decides which addresses to block. Start Traefik
+# first: it creates the log volume. The blocking itself is done by a Traefik
+# plugin, see Docker/README.md.
 services:
   crowdsec:
-    image: crowdsecurity/crowdsec:latest
+    image: crowdsecurity/crowdsec:v1.8.3
     container_name: crowdsec
     environment:
       GID: "${GID-1000}"
       COLLECTIONS: "crowdsecurity/linux crowdsecurity/traefik"
+      BOUNCER_KEY_traefik: "${CROWDSEC_BOUNCER_API_KEY:?set CROWDSEC_BOUNCER_API_KEY in .env}"
     volumes:
-      - ./config/acquis.yaml:/etc/crowdsec/acquis.yaml
+      - ./config/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
       - crowdsec-db:/var/lib/crowdsec/data/
       - crowdsec-config:/etc/crowdsec/
-      - traefik_traefik-logs:/var/log/traefik/:ro
+      - traefik-logs:/var/log/traefik/:ro
+    networks:
+      - proxy
     restart: unless-stopped
 
-  bouncer-traefik:
-    image: docker.io/fbonalair/traefik-crowdsec-bouncer:latest
-    container_name: bouncer-traefik
-    environment:
-      CROWDSEC_BOUNCER_API_KEY: some-api-key
-      CROWDSEC_AGENT_HOST: crowdsec:8080
-    depends_on:
-      - crowdsec
-    restart: unless-stopped
 volumes:
   crowdsec-db:
   crowdsec-config:
-  traefik_traefik-logs: # this will be the name of the volume from trarfic logs
-    external: true # remove if traefik is running on same stack
+  traefik-logs:
+    external: true
+
+networks:
+  proxy:
+    external: true

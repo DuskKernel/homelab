@@ -1,7 +1,7 @@
 services:
   pihole:
     container_name: pihole
-    image: pihole/pihole:latest
+    image: pihole/pihole:2026.12.0
     restart: unless-stopped
     ports:
       #- "192.168.1.39:53:53/tcp"
@@ -19,10 +19,8 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
       # - "traefik.enable=true"
-      # - "traefik.http.routers.pihole.rule=Host(`pihole.local.kosuiroom.ovh`)"
+      # - "traefik.http.routers.pihole.rule=Host(`pihole.local.kosuiroom.com`)"
       # - "traefik.http.routers.pihole.entrypoints=https"
-      # - "traefik.http.routers.pihole.tls=true"
-      # - "traefik.http.routers.pihole.tls.certresolver=ovh"
       # - "traefik.http.services.pihole.loadbalancer.server.port=80"
       # - "traefik.docker.network=proxy"
       

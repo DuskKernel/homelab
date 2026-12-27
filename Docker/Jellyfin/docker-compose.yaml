@@ -1,20 +1,21 @@
 services:
   jellyfin:
-    image: lscr.io/linuxserver/jellyfin:latest
+    image: lscr.io/linuxserver/jellyfin:10.11.11
     container_name: jellyfin
     environment:
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Stockholm
-      - JELLYFIN_PublishedServerUrl=https://jellyfin.local.kosuiroom.ovh
+      - JELLYFIN_PublishedServerUrl=https://jellyfin.local.kosuiroom.com
     volumes:
       - ./config:/config
       - /mnt/nas-media/movies:/movies
       - /mnt/nas-media/shows:/tv
       - /mnt/nas-media/music:/music
     ports:
-      - 8096:8096
-      - 8920:8920  # HTTPS webUI (optional)
+      # Web UI goes through Traefik. Uncomment only if Traefik runs on another
+      # host (then also add a router in config.yml).
+      # - 8096:8096
       - 7359:7359/udp  # Auto-discovery (optional)
       - 1900:1900/udp  # Service discovery (optional)
     restart: unless-stopped
@@ -23,10 +24,8 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
       - "traefik.enable=true"
-      - "traefik.http.routers.jellyfin.rule=Host(`jellyfin.local.kosuiroom.ovh`)"
+      - "traefik.http.routers.jellyfin.rule=Host(`jellyfin.local.kosuiroom.com`)"
       - "traefik.http.routers.jellyfin.entrypoints=https"
-      - "traefik.http.routers.jellyfin.tls=true"
-      - "traefik.http.routers.jellyfin.tls.certresolver=ovh"
       - "traefik.http.services.jellyfin.loadbalancer.server.port=8096"
       - "traefik.docker.network=proxy"
 

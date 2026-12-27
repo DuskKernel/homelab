@@ -1,18 +1,22 @@
+# Jobs run in a rootless Docker inside this container, not on the host's Docker.
+# The container is still privileged, so only run workflows you trust.
+#
+# The container runs as uid 1000. Before the first start:
+#   mkdir -p data && sudo chown 1000:1000 data
 services:
   runner:
-    image: docker.io/gitea/act_runner:nightly
+    image: docker.io/gitea/act_runner:0.6.1-dind-rootless
     container_name: gitearunner
     restart: unless-stopped
+    privileged: true # required for Docker-in-Docker
     environment:
       GITEA_INSTANCE_URL: "https://gitea.local.kosuiroom.com"
-      GITEA_RUNNER_REGISTRATION_TOKEN: ""
+      # Only used the first time, when the runner registers itself.
+      GITEA_RUNNER_REGISTRATION_TOKEN: "${GITEA_RUNNER_REGISTRATION_TOKEN:?set GITEA_RUNNER_REGISTRATION_TOKEN in .env}"
       GITEA_RUNNER_NAME: "homeRunner"
       #GITEA_RUNNER_LABELS: "${RUNNER_LABELS}"
+      DOCKER_HOST: unix:///var/run/user/1000/docker.sock
     labels:
       com.centurylinklabs.watchtower.enable: "true"
     volumes:
-      - ./config.yaml:/config.yaml
-      - data:/data
-      - /var/run/docker.sock:/var/run/docker.sock
-volumes:
-  data:
+      - ./data:/data

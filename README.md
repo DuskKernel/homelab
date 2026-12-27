@@ -13,5 +13,7 @@ reuse it across computers, and rebuild my setups when needed.
   compatibility checks for use on other Linux PCs.
 - [Docker Compose](docker-compose/README.md): Compose files for self-hosted
   services, ready to paste into Coolify or run with plain Docker.
+- [Homelab stacks](Docker/README.md): Compose files for services behind Traefik,
+  with one shared network, certificate and access policy.
 
 Each tool or topic lives in its own folder with its own documentation.

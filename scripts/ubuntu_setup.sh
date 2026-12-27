@@ -3,8 +3,8 @@ set -euo pipefail
 
 # =============================================================================
 # Ubuntu Server Setup — Traefik + Pi-hole + Watchtower
-# Safe to re-run: preserves OVH .env keys and Pi-hole data.
-# On re-run: Docker is fully purged and reinstalled, Traefik acme.json is reset, containers redeployed.
+# Safe to re-run: preserves the Cloudflare token, certificates (acme.json) and Pi-hole data.
+# On re-run: Docker is fully purged and reinstalled, containers redeployed, dashboard password regenerated.
 # =============================================================================
 
 # --- Configuration -----------------------------------------------------------
@@ -15,7 +15,7 @@ TRAEFIK_ADMIN_PASSWORD=""
 PIHOLE_ADMIN_USER=""
 PIHOLE_ADMIN_PASSWORD=""
 DOCKER_DIR="${DOCKER_DIR:-}"       # Optional override via environment
-LOCAL_BASE_DOMAIN="local.kosuiroom.ovh"
+LOCAL_BASE_DOMAIN="local.kosuiroom.com"
 TRAEFIK_COMPOSE_FILE=""
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PIHOLE_CNAME_SYNC_SCRIPT="$SCRIPT_DIR/sync_pihole_cnames.sh"
@@ -70,21 +70,23 @@ ensure_user_ownership() {
 }
 
 ACME_SRC="$DOCKER_DIR/traefik/data/acme.json"
+CF_TOKEN_FILE="$DOCKER_DIR/traefik/cf_api_token.txt"
 
-reset_acme() {
+# Keeps an existing acme.json: requesting new certificates on every run would hit
+# the Let's Encrypt rate limits.
+ensure_acme() {
     run_root mkdir -p "$(dirname "$ACME_SRC")"
 
-    if [[ -f "$ACME_SRC" ]]; then
-        run_root rm -f "$ACME_SRC"
-        info "Removed existing acme.json and re-creating with correct permissions"
+    if [[ -s "$ACME_SRC" ]]; then
+        info "Keeping existing acme.json"
     else
-        info "acme.json does not exist yet — creating a fresh file with correct permissions"
+        run_root touch "$ACME_SRC"
+        info "Created empty acme.json"
     fi
 
-    run_root touch "$ACME_SRC"
+    # Traefik refuses to use the file if others can read it
     run_root chmod 600 "$ACME_SRC"
     ensure_user_ownership "$ACME_SRC"
-    info "Created fresh acme.json with correct permissions"
 }
 
 detect_server_ip() {
@@ -299,7 +301,8 @@ generate_traefik_dashboard_credentials() {
     local hashed_credentials
 
     plain_password="$(openssl rand -base64 18 | tr -d '\n')"
-    hashed_credentials="$(htpasswd -nbB "$username" "$plain_password" | sed 's/\$/\$\$/g')"
+    # Single quotes in .env keep the $ characters in the hash literal
+    hashed_credentials="'$(htpasswd -nbB "$username" "$plain_password" | tr -d '\n')'"
 
     if grep -q '^TRAEFIK_DASHBOARD_CREDENTIALS=' "$env_file"; then
         sed -i "s|^TRAEFIK_DASHBOARD_CREDENTIALS=.*|TRAEFIK_DASHBOARD_CREDENTIALS=${hashed_credentials}|" "$env_file"
@@ -336,18 +339,13 @@ set_pihole_password() {
     warn "Failed to set Pi-hole password after multiple attempts"
 }
 
-missing_ovh_keys() {
-    local env_file="$1"
-    local key
-    local missing=()
+# Cloudflare tokens are at least 40 characters, so placeholders do not pass
+cloudflare_token_is_set() {
+    local token
 
-    for key in OVH_ENDPOINT OVH_APPLICATION_KEY OVH_APPLICATION_SECRET OVH_CONSUMER_KEY; do
-        if ! grep -Eq "^${key}=.+$" "$env_file"; then
-            missing+=("$key")
-        fi
-    done
-
-    [[ ${#missing[@]} -gt 0 ]] && printf '%s\n' "${missing[@]}"
+    [[ -f "$CF_TOKEN_FILE" ]] || return 1
+    token="$(tr -d '[:space:]' < "$CF_TOKEN_FILE")"
+    [[ "$token" =~ ^[A-Za-z0-9_-]{40,}$ ]]
 }
 
 is_docker_installed() {
@@ -369,7 +367,6 @@ run_root apt install -y cifs-utils ca-certificates curl ufw apache2-utils
 info "=== Phase 2: Docker ==="
 
 DOCKER_GROUP_ADDED=false
-TRAEFIK_ENV_CREATED=false
 
 if is_docker_installed; then
     warn "Docker $(docker_cli --version) is already installed — performing reinstall"
@@ -452,7 +449,7 @@ else
     info "Created Docker network 'proxy'"
 fi
 
-reset_acme
+ensure_acme
 
 TRAEFIK_ENV="$DOCKER_DIR/traefik/.env"
 TRAEFIK_DATA_ENV="$DOCKER_DIR/traefik/data/.env"
@@ -470,20 +467,16 @@ fi
 if [[ -f "$TRAEFIK_ENV" ]]; then
     info "Traefik .env already exists — not overwriting"
 else
-    warn "Traefik .env is missing — creating template at $TRAEFIK_ENV"
-    cat > "$TRAEFIK_ENV" <<'EOF'
-# Traefik environment — fill in before starting containers
-OVH_ENDPOINT=
-OVH_APPLICATION_KEY=
-OVH_APPLICATION_SECRET=
-OVH_CONSUMER_KEY=
-# Generate with: echo $(htpasswd -nB user) | sed -e 's/\$/\$\$/g'
-TRAEFIK_DASHBOARD_CREDENTIALS=
-EOF
-    TRAEFIK_ENV_CREATED=true
-    warn "Created .env template at $TRAEFIK_ENV"
-    warn "Set these values before re-running the script: OVH_ENDPOINT, OVH_APPLICATION_KEY, OVH_APPLICATION_SECRET, OVH_CONSUMER_KEY"
+    info "Creating $TRAEFIK_ENV"
+    run_root touch "$TRAEFIK_ENV"
 fi
+
+if [[ ! -f "$CF_TOKEN_FILE" ]]; then
+    echo "replace-with-cloudflare-token" | run_root tee "$CF_TOKEN_FILE" > /dev/null
+    warn "Created $CF_TOKEN_FILE - replace its contents with your Cloudflare API token"
+fi
+run_root chmod 600 "$TRAEFIK_ENV" "$CF_TOKEN_FILE"
+ensure_user_ownership "$CF_TOKEN_FILE"
 
 ensure_user_ownership "$TRAEFIK_ENV"
 
@@ -508,16 +501,10 @@ info "UFW enabled with rules for SSH, HTTP, HTTPS, DNS"
 # =============================================================================
 info "=== Phase 5: Deploying containers ==="
 
-# Check if Traefik .env is still a blank template
-if [[ "$TRAEFIK_ENV_CREATED" == true ]]; then
-    warn "Traefik .env was created during this run — skipping container deployment"
-    warn "Update $TRAEFIK_ENV with your OVH values, then re-run this script"
+if ! cloudflare_token_is_set; then
+    warn "Cloudflare API token is not set - skipping container deployment"
+    warn "Put the token in $CF_TOKEN_FILE, then re-run this script"
 else
-    mapfile -t MISSING_OVH_KEYS < <(missing_ovh_keys "$TRAEFIK_ENV")
-    if [[ ${#MISSING_OVH_KEYS[@]} -gt 0 ]]; then
-        warn "Traefik .env has missing OVH credentials: ${MISSING_OVH_KEYS[*]}"
-        warn "Fill in $TRAEFIK_ENV and re-run this script, or run 'docker compose --env-file $TRAEFIK_ENV up -d' manually"
-    else
     info "Starting Traefik..."
     docker_compose_cli -f "$DOCKER_DIR/traefik/docker-compose.yaml" pull
     docker_compose_cli -f "$DOCKER_DIR/traefik/docker-compose.yaml" up -d
@@ -532,7 +519,6 @@ else
     
     info "Waiting for Pi-hole to be ready..."
     sleep 3
-    fi
 fi
 
 # =============================================================================
@@ -611,20 +597,11 @@ if docker_cli inspect traefik &>/dev/null; then
         warn "traefik.yml not found in container"
     fi
     
-    # Check environment variables
-    DASHBOARD_CREDS=$(docker_cli exec traefik sh -c 'echo $TRAEFIK_DASHBOARD_CREDENTIALS' 2>/dev/null || echo "NOT SET")
-    if [[ "$DASHBOARD_CREDS" == "NOT SET" ]] || [[ -z "$DASHBOARD_CREDS" ]]; then
-        warn "TRAEFIK_DASHBOARD_CREDENTIALS not set in container"
+    # Check the Cloudflare token
+    if docker_cli exec traefik test -s /run/secrets/cf_api_token 2>/dev/null; then
+        info "Cloudflare API token is mounted"
     else
-        info "Dashboard credentials are configured"
-    fi
-    
-    # Check OVH endpoint
-    OVH_EP=$(docker_cli exec traefik sh -c 'echo $OVH_ENDPOINT' 2>/dev/null || echo "NOT SET")
-    if [[ "$OVH_EP" == "NOT SET" ]] || [[ -z "$OVH_EP" ]]; then
-        warn "OVH_ENDPOINT not set - DNS challenges may fail"
-    else
-        info "OVH_ENDPOINT is set to: $OVH_EP"
+        warn "Cloudflare API token is missing in container - DNS challenges will fail"
     fi
     
     # Check secrets directory
@@ -690,9 +667,8 @@ if [[ "$DOCKER_GROUP_ADDED" == true ]]; then
     warn "ACTION REQUIRED: Log out and back in (or run 'newgrp docker') for docker group to take effect for '$CURRENT_USER'"
 fi
 
-mapfile -t MISSING_OVH_KEYS < <(missing_ovh_keys "$TRAEFIK_ENV")
-if [[ ${#MISSING_OVH_KEYS[@]} -gt 0 ]]; then
-    warn "ACTION REQUIRED: Fill in OVH API credentials in $TRAEFIK_ENV (${MISSING_OVH_KEYS[*]}), then re-run this script or start containers manually"
+if ! cloudflare_token_is_set; then
+    warn "ACTION REQUIRED: Put your Cloudflare API token in $CF_TOKEN_FILE, then re-run this script"
 fi
 
 
@@ -711,7 +687,7 @@ if [[ -n "$TRAEFIK_ADMIN_USER" && -n "$TRAEFIK_ADMIN_PASSWORD" ]]; then
     printf "  %-30s  %s
 " "URL (HTTP):" "http://${SERVER_IP}:80/dashboard/"
     printf "  %-30s  %s
-" "URL (HTTPS):" "https://traefik-dashboard.local.kosuiroom.ovh"
+" "URL (HTTPS):" "https://$(get_traefik_dashboard_domain)"
     echo ""
 else
     echo -e "  ${YELLOW}Traefik Dashboard${NC}: Credentials not configured"

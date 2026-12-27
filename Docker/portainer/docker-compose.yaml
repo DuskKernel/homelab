@@ -1,6 +1,6 @@
 services:
   portainer:
-    image: portainer/portainer-ce
+    image: portainer/portainer-ce:2.45.6
     container_name: portainer
     restart: unless-stopped
     security_opt:
@@ -10,18 +10,20 @@ services:
       PGID: 1000 # for GroupID
     networks:
       - proxy
-    ports: 
-      - 9000:9000
+    # Traefik reaches the service over the proxy network. Uncomment only if
+    # Traefik runs on another host (then also add a router in config.yml).
+    # ports:
+    #   - 9000:9000
     volumes:
       - /etc/localtime:/etc/localtime:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Portainer manages Docker, so it needs full access: a Portainer admin is
+      # effectively root on this host.
+      - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/data
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.portainer.rule=Host(`portainer.local.kosuiroom.ovh`)"
+      - "traefik.http.routers.portainer.rule=Host(`portainer.local.kosuiroom.com`)"
       - "traefik.http.routers.portainer.entrypoints=https"
-      - "traefik.http.routers.portainer.tls=true"
-      - "traefik.http.routers.portainer.tls.certresolver=ovh"
       - "traefik.http.services.portainer.loadbalancer.server.port=9000"
       - "traefik.docker.network=proxy"
 

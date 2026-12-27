@@ -1,6 +1,6 @@
 services:
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:latest
+    image: lscr.io/linuxserver/qbittorrent:5.3.2
     container_name: qbittorrent
     environment:
       - PUID=1000
@@ -11,7 +11,9 @@ services:
       - ./config:/config
       - /mnt/windowsShare/download:/downloads
     ports:
-      - 8080:8080
+      # Web UI goes through Traefik. Uncomment only if Traefik runs on another
+      # host (then also add a router in config.yml).
+      # - 8080:8080
       - 6881:6881
       - 6881:6881/udp
     networks:
@@ -20,10 +22,8 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
       - "traefik.enable=true"
-      - "traefik.http.routers.qbittorrent.rule=Host(`qbittorrent.local.kosuiroom.ovh`)"
+      - "traefik.http.routers.qbittorrent.rule=Host(`qbittorrent.local.kosuiroom.com`)"
       - "traefik.http.routers.qbittorrent.entrypoints=https"
-      - "traefik.http.routers.qbittorrent.tls=true"
-      - "traefik.http.routers.qbittorrent.tls.certresolver=ovh"
       - "traefik.http.services.qbittorrent.loadbalancer.server.port=8080"
 
 networks:

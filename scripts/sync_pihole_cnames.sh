@@ -3,7 +3,7 @@ set -euo pipefail
 
 DOCKER_DIR="${1:-$HOME/docker}"
 PIHOLE_TOML="${2:-$HOME/docker/pihole/etc-pihole/pihole.toml}"
-TARGET="${3:-local.kosuiroom.ovh}"
+TARGET="${3:-local.kosuiroom.com}"
 
 if [[ ! -d "$DOCKER_DIR" ]]; then
   echo "[ERROR] Docker directory not found: $DOCKER_DIR" >&2

@@ -1,6 +1,10 @@
+# Watchtower was archived upstream in December 2025 and gets no more fixes.
+# Image versions in this repository are pinned and updated by Dependabot pull
+# requests instead (.github/dependabot.yml). Watchtower only picks up rebuilds of
+# the same tag.
 services:
   watchtower:
-    image: containrrr/watchtower:latest
+    image: containrrr/watchtower:1.7.1
     container_name: watchtower
     restart: unless-stopped
     volumes:

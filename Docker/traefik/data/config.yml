@@ -1,3 +1,9 @@
+# Services on OTHER hosts than Traefik. Services on the same host get their router
+# from the labels in their own Compose file: remove them here, otherwise the same
+# hostname has two routers.
+#
+# TLS, the LAN-only allowlist and security headers come from the https entrypoint
+# in traefik.yml, so the routers do not repeat them.
 http:
   #region routers
   routers:
@@ -5,154 +11,88 @@ http:
       entryPoints:
         - "https"
       rule: "Host(`forgejo.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: forgejo
     coolify:
       entryPoints:
         - "https"
       rule: "Host(`coolify.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: coolify
     portainer:
       entryPoints:
         - "https"
       rule: "Host(`portainer.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: portainer
     registry:
       entryPoints:
         - "https"
       rule: "Host(`registry.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: registry
     registryui:
       entryPoints:
         - "https"
       rule: "Host(`registryui.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: registryui
     proxmox:
       entryPoints:
         - "https"
       rule: "Host(`proxmox.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: proxmox
     # git:
     #   entryPoints:
     #     - "https"
     #   rule: "Host(`git.local.kosuiroom.com`)"
-    #   middlewares:
-    #     - default-headers
-    #     - https-redirectscheme
-    #   tls: {}
     #   service: git
     sq:
       entryPoints:
         - "https"
       rule: "Host(`sq.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: sq
     unraid:
       entryPoints:
         - "https"
       rule: "Host(`tower.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: unraid
     vaultwarden:
       entryPoints:
         - "https"
       rule: "Host(`vaultwarden.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: vaultwarden
     sonarr:
       entryPoints:
         - "https"
       rule: "Host(`sonarr.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: sonarr
     radarr:
       entryPoints:
         - "https"
       rule: "Host(`radarr.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: radarr
     qbittorrent:
       entryPoints:
         - "https"
       rule: "Host(`qbittorrent.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: qbittorrent
     lidarr:
       entryPoints:
         - "https"
       rule: "Host(`lidarr.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: lidarr
     prowlarr:
       entryPoints:
         - "https"
       rule: "Host(`prowlarr.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: prowlarr
     vikunja:
       entryPoints:
         - "https"
       rule: "Host(`vikunja.local.kosuiroom.com`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
       service: vikunja
     nextcloud:
       entryPoints:
         - "https"
       rule: "Host(`nextcloud.local.kosuiroom.com`)"
       middlewares:
-        - nextcloud-chain
-      tls:
-        certResolver: cloudflare
+        - nextcloud-secure-headers
       service: nextcloud
   #endregion
   #region services
@@ -244,10 +184,6 @@ http:
         passHostHeader: true
   #endregion
   middlewares:
-    https-redirectscheme:
-      redirectScheme:
-        scheme: https
-        permanent: true
     default-headers:
       headers:
         frameDeny: true
@@ -261,15 +197,20 @@ http:
         customRequestHeaders:
           X-Forwarded-Proto: https
 
+    # Containers that call a service through Traefik come from a Docker network
+    # (172.16.0.0/12), and VPN clients from the VPN's range. Add those here if
+    # they need access.
     default-whitelist:
       ipAllowList:
         sourceRange:
           - "192.168.50.0/24"
 
+    # Applied to every router by the https entrypoint in traefik.yml.
     secured:
       chain:
         middlewares:
           - default-whitelist
+          # - crowdsec
           - default-headers
 
     nextcloud-secure-headers:
@@ -278,9 +219,11 @@ http:
           - X-Forwarded-Host
         referrerPolicy: same-origin
 
-    nextcloud-chain:
-      chain:
-        middlewares:
-          - https-redirectscheme
-          - default-headers
-          - nextcloud-secure-headers
+    # crowdsec:
+    #   plugin:
+    #     crowdsec-bouncer:
+    #       enabled: true
+    #       crowdsecMode: live
+    #       crowdsecLapiScheme: http
+    #       crowdsecLapiHost: crowdsec:8080
+    #       crowdsecLapiKeyFile: /config/crowdsec_bouncer_key.txt

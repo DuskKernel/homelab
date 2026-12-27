@@ -6,3 +6,7 @@
 # Traefik: Cloudflare token and ACME account/certificate storage
 cf_api_token.txt
 *acme.json
+
+# Docker registry logins and the CrowdSec bouncer key
+htpasswd
+crowdsec_bouncer_key.txt
